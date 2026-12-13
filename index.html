@@ -24,6 +24,13 @@
   .overlay .sub { color:#d1d5db; margin-bottom:8px; }
   .overlay .text { white-space:pre-wrap; }
   .card img { width:100%; display:block; }
+  .card-img { position:relative; width:100%; aspect-ratio:488 / 680; background:var(--card); }
+  .card-img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .2s; }
+  .card-img img.ready { opacity:1; }
+  .spinner { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--muted); font-size:13px; }
+  .spinner::before { content:""; width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent, #2563eb); border-radius:50%; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .stage-msg { color:var(--muted); font-size:13px; padding:40px 0; text-align:center; }
   .card .fallback { padding:14px; min-height:240px; }
   .card .fallback h2 { margin:0 0 4px; font-size:18px; }
   .card .fallback .text { white-space:pre-wrap; font-size:13px; margin-top:8px; }
@@ -82,10 +89,19 @@ function render(c) {
   stage.innerHTML = `
     <div class="badge like">LIKE</div><div class="badge dislike">NOPE</div>
     <div class="card" id="card">
-      <img src="${esc(img)}" alt="${esc(c.name)}" onerror="this.replaceWith(fallback(this))" draggable="false">
+      <div class="card-img"><div class="spinner" id="spin">Loading card…</div><img id="cimg" src="${esc(img)}" alt="${esc(c.name)}" draggable="false"></div>
       <div class="overlay" id="ov"><h2>${esc(c.name)}</h2><div class="sub">${esc(c.cost)} ${esc(c.type)}${c.pt ? " · " + esc(c.pt) : ""}</div><div class="text">${esc(c.text)}</div></div>
       <div class="meta">${esc(c.set.toUpperCase())} · ${esc(c.rarity)}${c.usd != null ? " · $" + c.usd.toFixed(2) : ""}${c.p != null ? " · " + Math.round(c.p * 100) + "% likely" : ""} · ${esc(c.mode)}</div>
     </div>`;
+  const im = $("cimg");
+  const done = () => { im.classList.add("ready"); const s = $("spin"); if (s) s.remove(); };
+  im.addEventListener("load", done);
+  im.addEventListener("error", () => {
+    const s = $("spin");
+    if (s) s.textContent = "Image unavailable. Card text is in the overlay.";
+    im.remove();
+  });
+  if (im.complete && im.naturalWidth > 0) done();
   attachDrag($("card"));
 }
 function fallback(img) {
@@ -169,12 +185,17 @@ document.addEventListener("keydown", e => {
 });
 
 load();
-fetch("deck.json").then(r => r.json()).then(data => {
-  cards = data;
-  const f = SwipeModel.buildFeatures(cards);
-  feats = f.feats; nFeat = f.nFeat;
-  refit(); showNext();
-});
+$("stage").innerHTML = '<div class="stage-msg">Loading the card list (about 30 MB, first visit only)…</div>';
+fetch("deck.json")
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(data => {
+    $("stage").innerHTML = '<div class="stage-msg">Preparing…</div>';
+    cards = data;
+    const f = SwipeModel.buildFeatures(cards);
+    feats = f.feats; nFeat = f.nFeat;
+    refit(); showNext();
+  })
+  .catch(() => { $("stage").innerHTML = '<div class="stage-msg">Could not load the card list. Check your connection and reload.</div>'; });
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </body>
