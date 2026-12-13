@@ -34,6 +34,7 @@
   .tabs { display:flex; gap:8px; }
   .tabs button.on { color:var(--fg); font-weight:600; border-color:var(--fg); }
   #history { width:min(760px, 96vw); }
+  #histq { width:min(760px, 96vw); font:inherit; font-size:16px; padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
   #history h3 { font-size:15px; margin:18px 0 8px; }
   .hgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:12px; }
   .hcell { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; font-size:12px; }
@@ -64,6 +65,7 @@
     <button class="small on" id="tabswipe">Swipe</button>
     <button class="small" id="tabhist">Rated cards</button>
   </div>
+  <input id="histq" type="search" placeholder="Search rated cards: name, type, text or set" aria-label="Search rated cards" autocomplete="off" hidden>
   <div id="history" hidden></div>
   <div id="swipeview" style="display:contents">
   <div id="stage"></div>
@@ -205,6 +207,7 @@ function showView(name) {
   const hist = name === "history";
   $("swipeview").style.display = hist ? "none" : "contents";
   $("history").hidden = !hist;
+  $("histq").hidden = !hist;
   $("tabswipe").classList.toggle("on", !hist);
   $("tabhist").classList.toggle("on", hist);
   if (hist) renderHistory();
@@ -217,8 +220,17 @@ function setRating(oid, liked) {
 function renderHistory() {
   const byOid = new Map(cards.map(c => [c.oid, c]));
   const order = [...Object.keys(state)].reverse();   // most recent first
+  // Every word typed must appear somewhere in the card's name, type, text or set code.
+  const words = $("histq").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = o => {
+    const c = byOid.get(o);
+    const hay = [c.name, c.type, c.text, c.set].join("\n").toLowerCase();
+    return words.every(w => hay.includes(w));
+  };
   const section = (title, liked) => {
-    const items = order.filter(o => state[o] === liked && byOid.has(o));
+    const rated = order.filter(o => state[o] === liked && byOid.has(o));
+    const items = rated.filter(matches);
+    const count = words.length ? `${items.length} of ${rated.length}` : rated.length;
     const cells = items.map(o => {
       const c = byOid.get(o);
       const img = `https://cards.scryfall.io/small/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
@@ -228,7 +240,7 @@ function renderHistory() {
         <div class="hbtns"><button class="tiny" data-act="flip" data-oid="${esc(o)}">Move to ${other.toLowerCase()}</button>
         <button class="tiny" data-act="remove" data-oid="${esc(o)}">Remove</button></div></div>`;
     }).join("");
-    return `<h3>${title} (${items.length})</h3><div class="hgrid">${cells || '<div class="stage-msg">None yet.</div>'}</div>`;
+    return `<h3>${title} (${count})</h3><div class="hgrid">${cells || `<div class="stage-msg">${rated.length ? "No matches." : "None yet."}</div>`}</div>`;
   };
   $("history").innerHTML = section("Liked", true) + section("Disliked", false);
 }
@@ -239,6 +251,7 @@ $("history").addEventListener("click", e => {
   if (b.dataset.act === "remove") setRating(oid, null);
   else if (b.dataset.act === "flip") setRating(oid, !state[oid]);
 });
+$("histq").addEventListener("input", renderHistory);
 $("tabswipe").addEventListener("click", () => showView("swipe"));
 $("tabhist").addEventListener("click", () => showView("history"));
 
@@ -281,6 +294,7 @@ $("importinput").addEventListener("change", e => {
   e.target.value = "";
 });
 document.addEventListener("keydown", e => {
+  if ($("swipeview").style.display === "none") return;   // no rating from the keyboard on the rated-cards view
   if (e.key === "ArrowRight") swipe(true);
   if (e.key === "ArrowLeft") swipe(false);
 });
