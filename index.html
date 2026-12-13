@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d1f23">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Swipe (static) — rare & mythic cards</title>
 <style>
   :root { color-scheme: light dark; --fg:#1d1f23; --muted:#6b7280; --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --like:#16a34a; --dislike:#dc2626; }
@@ -172,5 +176,6 @@ fetch("deck.json").then(r => r.json()).then(data => {
   refit(); showNext();
 });
 </script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </body>
 </html>
