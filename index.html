@@ -31,6 +31,16 @@
   .spinner::before { content:""; width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent, #2563eb); border-radius:50%; animation:spin .8s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   .stage-msg { color:var(--muted); font-size:13px; padding:40px 0; text-align:center; }
+  .tabs { display:flex; gap:8px; }
+  .tabs button.on { color:var(--fg); font-weight:600; border-color:var(--fg); }
+  #history { width:min(760px, 96vw); }
+  #history h3 { font-size:15px; margin:18px 0 8px; }
+  .hgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:12px; }
+  .hcell { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; font-size:12px; }
+  .hcell img { width:100%; border-radius:6px; display:block; }
+  .hname { margin:6px 2px; min-height:2.8em; }
+  .hbtns { display:flex; flex-direction:column; gap:4px; }
+  button.tiny { font-size:11px; padding:4px 6px; border-radius:6px; }
   .card .fallback { padding:14px; min-height:240px; }
   .card .fallback h2 { margin:0 0 4px; font-size:18px; }
   .card .fallback .text { white-space:pre-wrap; font-size:13px; margin-top:8px; }
@@ -50,6 +60,12 @@
 <body>
 <nav><b>Swipe</b></nav>
 <main>
+  <div class="tabs">
+    <button class="small on" id="tabswipe">Swipe</button>
+    <button class="small" id="tabhist">Rated cards</button>
+  </div>
+  <div id="history" hidden></div>
+  <div id="swipeview" style="display:contents">
   <div id="stage"></div>
   <div class="buttons">
     <button class="dislike" id="no">✕ Dislike</button>
@@ -65,6 +81,7 @@
   <div class="hint">Swipe left to dislike, right to like, or use the buttons and arrow keys. Tap a card for its text. Stored on this device only.</div>
   <div class="stats" id="stats"></div>
   <div class="model" id="model"></div>
+  </div>
 </main>
 <script src="model.js"></script>
 <script>
@@ -182,6 +199,48 @@ $("yes").addEventListener("click", () => swipe(true));
 $("no").addEventListener("click", () => swipe(false));
 $("undo").addEventListener("click", undo);
 $("reset").addEventListener("click", reset);
+
+// Rated cards: every card rated on this device, with a way to change or remove each rating.
+function showView(name) {
+  const hist = name === "history";
+  $("swipeview").style.display = hist ? "none" : "contents";
+  $("history").hidden = !hist;
+  $("tabswipe").classList.toggle("on", !hist);
+  $("tabhist").classList.toggle("on", hist);
+  if (hist) renderHistory();
+}
+function setRating(oid, liked) {
+  if (liked === null) delete state[oid]; else state[oid] = liked;
+  history = Object.keys(state);
+  save(); refit(); renderHistory();
+}
+function renderHistory() {
+  const byOid = new Map(cards.map(c => [c.oid, c]));
+  const order = [...Object.keys(state)].reverse();   // most recent first
+  const section = (title, liked) => {
+    const items = order.filter(o => state[o] === liked && byOid.has(o));
+    const cells = items.map(o => {
+      const c = byOid.get(o);
+      const img = `https://cards.scryfall.io/small/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
+      const other = liked ? "Dislike" : "Like";
+      return `<div class="hcell"><img loading="lazy" src="${esc(img)}" alt="${esc(c.name)}">
+        <div class="hname">${esc(c.name)}</div>
+        <div class="hbtns"><button class="tiny" data-act="flip" data-oid="${esc(o)}">Move to ${other.toLowerCase()}</button>
+        <button class="tiny" data-act="remove" data-oid="${esc(o)}">Remove</button></div></div>`;
+    }).join("");
+    return `<h3>${title} (${items.length})</h3><div class="hgrid">${cells || '<div class="stage-msg">None yet.</div>'}</div>`;
+  };
+  $("history").innerHTML = section("Liked", true) + section("Disliked", false);
+}
+$("history").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const oid = b.dataset.oid;
+  if (b.dataset.act === "remove") setRating(oid, null);
+  else if (b.dataset.act === "flip") setRating(oid, !state[oid]);
+});
+$("tabswipe").addEventListener("click", () => showView("swipe"));
+$("tabhist").addEventListener("click", () => showView("history"));
 
 // Backup: export your swipes to a .json file, and import them later (on this or another device).
 const BACKUP_FORMAT = "swipe-static-backup-v1";
