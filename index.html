@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe (static) — rare & mythic cards</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1d1f23; --muted:#6b7280; --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --like:#16a34a; --dislike:#dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --bg:#111318; --card:#1b1e25; --line:#2a2e37; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; color:var(--fg); background:var(--bg); min-height:100vh; }
+  nav { display:flex; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+  nav a { color:var(--muted); text-decoration:none; } nav a.on { color:var(--fg); font-weight:600; }
+  main { display:flex; flex-direction:column; align-items:center; padding:20px; gap:14px; }
+  #stage { position:relative; width:min(340px, 92vw); touch-action:none; user-select:none; }
+  .card { position:relative; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 6px 20px rgba(0,0,0,.12); cursor:grab; }
+  .overlay { position:absolute; inset:0; display:none; background:rgba(0,0,0,.82); color:#f3f4f6; padding:14px; overflow:auto; font-size:13px; line-height:1.45; }
+  .overlay.on { display:block; }
+  .overlay h2 { margin:0 0 4px; font-size:17px; }
+  .overlay .sub { color:#d1d5db; margin-bottom:8px; }
+  .overlay .text { white-space:pre-wrap; }
+  .card img { width:100%; display:block; }
+  .card .fallback { padding:14px; min-height:240px; }
+  .card .fallback h2 { margin:0 0 4px; font-size:18px; }
+  .card .fallback .text { white-space:pre-wrap; font-size:13px; margin-top:8px; }
+  .meta { padding:8px 12px; color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
+  .badge { position:absolute; top:14px; font-weight:700; font-size:20px; padding:4px 10px; border-radius:8px; border:3px solid; opacity:0; pointer-events:none; background:var(--card); }
+  .badge.like { right:14px; color:var(--like); border-color:var(--like); transform:rotate(8deg); }
+  .badge.dislike { left:14px; color:var(--dislike); border-color:var(--dislike); transform:rotate(-8deg); }
+  .buttons { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  button { font-size:16px; padding:10px 22px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  button.dislike { color:var(--dislike); } button.like { color:var(--like); }
+  button.small { font-size:13px; padding:6px 14px; color:var(--muted); }
+  .stats { color:var(--muted); font-size:12px; }
+  .hint { color:var(--muted); font-size:12px; }
+  .model { font-size:12px; color:var(--muted); max-width:520px; text-align:center; line-height:1.5; }
+</style>
+</head>
+<body>
+<nav><b>Swipe</b></nav>
+<main>
+  <div id="stage"></div>
+  <div class="buttons">
+    <button class="dislike" id="no">✕ Dislike</button>
+    <button class="like" id="yes">♥ Like</button>
+  </div>
+  <div class="buttons">
+    <button class="small" id="undo">Undo last</button>
+    <button class="small" id="reset">Clear this device</button>
+  </div>
+  <div class="hint">Swipe left to dislike, right to like, or use the buttons and arrow keys. Tap a card for its text. Stored on this device only.</div>
+  <div class="stats" id="stats"></div>
+  <div class="model" id="model"></div>
+</main>
+<script src="model.js"></script>
+<script>
+const KEY = "swipe-static-v1";
+let cards = [], feats = null, nFeat = 0, model = null, current = null, busy = false;
+let state = {}, history = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); state = s.state || {}; history = s.history || []; }
+  catch (e) { state = {}; history = []; }
+}
+function save() { localStorage.setItem(KEY, JSON.stringify({ state, history })); }
+
+function refit() {
+  const rows = [];
+  for (const [oid, liked] of Object.entries(state)) if (feats.has(oid)) rows.push({ idx: feats.get(oid), y: liked ? 1 : 0 });
+  model = rows.length ? SwipeModel.fit(rows, nFeat) : null;
+}
+
+function render(c) {
+  const stage = $("stage");
+  const img = `https://cards.scryfall.io/normal/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
+  stage.innerHTML = `
+    <div class="badge like">LIKE</div><div class="badge dislike">NOPE</div>
+    <div class="card" id="card">
+      <img src="${esc(img)}" alt="${esc(c.name)}" onerror="this.replaceWith(fallback(this))" draggable="false">
+      <div class="overlay" id="ov"><h2>${esc(c.name)}</h2><div class="sub">${esc(c.cost)} ${esc(c.type)}${c.pt ? " · " + esc(c.pt) : ""}</div><div class="text">${esc(c.text)}</div></div>
+      <div class="meta">${esc(c.set.toUpperCase())} · ${esc(c.rarity)}${c.usd != null ? " · $" + c.usd.toFixed(2) : ""}${c.p != null ? " · " + Math.round(c.p * 100) + "% likely" : ""} · ${esc(c.mode)}</div>
+    </div>`;
+  attachDrag($("card"));
+}
+function fallback(img) {
+  const d = document.createElement("div");
+  d.className = "card";
+  d.innerHTML = `<div class="fallback"><h2>${esc(current.card.name)}</h2><div>${esc(current.card.cost)} ${esc(current.card.type)}</div><div class="text">${esc(current.card.text)}</div></div>`;
+  return d;
+}
+
+function showNext() {
+  const pick = SwipeModel.pickNext(cards, state, model, feats, nFeat);
+  if (!pick) { $("stage").innerHTML = "<p>You've rated every card in the pool.</p>"; current = null; return; }
+  current = pick;
+  render(Object.assign({}, pick.card, { mode: pick.mode, p: pick.p }));
+  stats();
+}
+
+function stats() {
+  const likes = Object.values(state).filter(Boolean).length;
+  const total = Object.keys(state).length;
+  $("stats").textContent = `${likes} liked · ${total - likes} disliked · ${total} of ${cards.length} cards rated (this device)`;
+  const acc = model ? SwipeModel.trainAccuracy(model, feats, state) : null;
+  $("model").innerHTML = total < 10 ? "Rate a few more cards and I'll start suggesting ones I think you'll like." :
+    `Accuracy on your ratings: ${acc == null ? "n/a" : Math.round(acc * 100) + "%"} (this is the in-sample figure, the same measure the server shows).`;
+}
+
+function swipe(liked) {
+  if (!current || busy) return;
+  busy = true;
+  const oid = current.card.oid;
+  const badge = document.querySelector(liked ? ".badge.like" : ".badge.dislike");
+  if (badge) badge.style.opacity = 1;
+  state[oid] = liked;
+  history.push(oid);
+  save(); refit();
+  setTimeout(() => { busy = false; showNext(); }, 220);
+}
+
+function undo() {
+  const oid = history.pop();
+  if (!oid) return;
+  delete state[oid];
+  save(); refit(); showNext();
+}
+
+function attachDrag(el) {
+  let x0 = null, dx = 0;
+  const down = e => { x0 = e.clientX; el.setPointerCapture(e.pointerId); el.style.transition = "none"; };
+  const move = e => {
+    if (x0 === null) return;
+    dx = e.clientX - x0;
+    el.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`;
+    $("stage").querySelector(".badge.like").style.opacity = Math.max(0, dx / 120);
+    $("stage").querySelector(".badge.dislike").style.opacity = Math.max(0, -dx / 120);
+  };
+  const up = () => {
+    if (x0 === null) return;
+    const d = dx; x0 = null; dx = 0;
+    if (Math.abs(d) < 6) { el.style.transform = ""; $("ov") && $("ov").classList.toggle("on"); return; }
+    if (Math.abs(d) > 110) { el.style.transition = "transform .2s"; el.style.transform = `translateX(${Math.sign(d) * 600}px) rotate(${d / 10}deg)`; swipe(d > 0); }
+    else { el.style.transition = "transform .2s"; el.style.transform = ""; $("stage").querySelector(".badge.like").style.opacity = 0; $("stage").querySelector(".badge.dislike").style.opacity = 0; }
+  };
+  el.addEventListener("pointerdown", down);
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+}
+
+function reset() {
+  if (!confirm("Clear all swipes stored on this device?")) return;
+  state = {}; history = []; save(); refit(); showNext();
+}
+
+$("yes").addEventListener("click", () => swipe(true));
+$("no").addEventListener("click", () => swipe(false));
+$("undo").addEventListener("click", undo);
+$("reset").addEventListener("click", reset);
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") swipe(true);
+  if (e.key === "ArrowLeft") swipe(false);
+});
+
+load();
+fetch("deck.json").then(r => r.json()).then(data => {
+  cards = data;
+  const f = SwipeModel.buildFeatures(cards);
+  feats = f.feats; nFeat = f.nFeat;
+  refit(); showNext();
+});
+</script>
+</body>
+</html>
