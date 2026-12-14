@@ -6,7 +6,7 @@
   const BASELINE_SWIPES = 25;   // legendary rare/mythic creatures only until this many swipes
   const EXPAND_AT = 70;
   const ACTIVE_RARITIES = new Set(["rare", "mythic"]);
-  const EXPLOIT_SHARE = 0.3, UNCERTAIN_SHARE = 0.5, UNCERTAIN_TOP = 50;
+  const EXPLOIT_SHARE = 0.4, UNCERTAIN_SHARE = 0.0, UNCERTAIN_TOP = 50;
   const L2 = 1.0, ITERS = 150, LR = 0.5;
 
   function sigmoid(z) {
