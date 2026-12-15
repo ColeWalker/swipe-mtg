@@ -133,12 +133,29 @@ function fallback(img) {
   return d;
 }
 
-function showNext() {
-  const pick = SwipeModel.pickNext(cards, state, model, feats, nFeat);
+// The card after this one is chosen, and its image fetched, while you look at the current card.
+// Chosen one swipe behind (before the current card's rating), which makes no practical difference.
+let queued = null;
+function queueNext() {
+  queued = null;
+  const here = current && current.card.oid;
+  if (!here) return;
+  const pick = SwipeModel.pickNext(cards.filter(c => c.oid !== here), state, model, feats, nFeat);
+  if (!pick) return;
+  queued = pick;
+  const c = pick.card;
+  new Image().src = `https://cards.scryfall.io/normal/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
+}
+
+function showNext(useQueued = false) {
+  const ready = useQueued && queued && !(queued.card.oid in state) ? queued : null;
+  queued = null;
+  const pick = ready || SwipeModel.pickNext(cards, state, model, feats, nFeat);
   if (!pick) { $("stage").innerHTML = "<p>You've rated every card in the pool.</p>"; current = null; return; }
   current = pick;
   render(Object.assign({}, pick.card, { mode: pick.mode, p: pick.p }));
   stats();
+  setTimeout(queueNext, 0);   // after the card is on screen
 }
 
 function stats() {
@@ -159,7 +176,7 @@ function swipe(liked) {
   state[oid] = liked;
   history.push(oid);
   save(); refit();
-  setTimeout(() => { busy = false; showNext(); }, 220);
+  setTimeout(() => { busy = false; showNext(true); }, 220);
 }
 
 function undo() {
