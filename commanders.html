@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commander finder</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1d1f23; --muted:#6b7280; --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --bg:#111318; --card:#1b1e25; --line:#2a2e37; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  nav { display:flex; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+  nav a { color:var(--muted); text-decoration:none; } nav a.on { color:var(--fg); font-weight:600; }
+  main { padding:16px 20px; max-width:1100px; margin:0 auto; }
+  input, textarea, select, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+  textarea, input[type=text] { width:100%; max-width:520px; display:block; margin-bottom:6px; }
+  button { cursor:pointer; } label { margin-right:10px; }
+  .muted { color:var(--muted); font-size:13px; margin:6px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin:8px 0 16px; }
+  .gc { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:12px; }
+  .gc img { width:100%; display:block; } .gc .f { padding:6px 8px; color:var(--muted); }
+  .gc button { margin:0 8px 8px; padding:3px 8px; font-size:12px; }
+  h3 { margin:16px 0 4px; }
+</style>
+<body>
+<nav><a href="index.html">Swipe</a><a class="on" href="commanders.html">Commander finder</a></nav>
+<main>
+  <p class="muted">Finds legendary creatures (and other legal commanders) that fit the cards you liked: matching creature types the commander's text mentions, and shared themes. It uses your swipes on this device, which stay in this browser.</p>
+  <input id="srch" type="text" placeholder="Search name, type, text or theme" style="display:inline-block;width:240px">
+  <label>Colours <input id="cols" type="text" placeholder="e.g. UB (must include)" size="10" style="display:inline-block;width:150px"></label>
+  <label>Match on <select id="mode"><option value="both">Types and themes</option><option value="types">Creature types only</option><option value="tags">Card themes only</option></select></label>
+  <label>Popularity <select id="minrank"><option value="0">Any</option><option value="1000">EDHREC rank 1,000+</option><option value="3000">3,000+</option><option value="8000">8,000+</option><option value="15000">15,000+ (obscure)</option></select></label>
+  <label><input id="showign" type="checkbox"> Show ignored</label>
+  <button id="go" type="button">Find commanders</button>
+  <span class="muted" id="info"></span>
+  <div class="muted" id="pager"></div>
+  <div id="list"></div>
+  <div class="muted" id="pager2"></div>
+</main>
+<script src="model.js"></script>
+<script>
+const KEY = "swipe-static-v1", IGN = "commander-ignored", PER = 30;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const GENERIC = new Set(["human", "creature", "land", "plains", "island", "swamp", "mountain", "forest"]);
+const CARD_TYPES = new Set(["legendary", "enchantment", "artifact", "creature", "instant", "sorcery", "land", "planeswalker", "saga"]);
+const HAND = [
+  [["repeatable blood", "synergy-blood"], ["discard matters", "discard outlet", "rummage", "repeatable rummage", "loot", "repeatable loot", "madness", "synergy-madness", "gives madness", "repeatable artifact tokens", "synergy-treasure", "synergy-clue", "repeatable sacrifice outlet", "self-discard matters"]],
+  [["repeatable clues", "synergy-clue"], ["repeatable clues", "synergy-clue", "repeatable artifact tokens", "synergy-artifact", "repeatable sacrifice outlet", "sacrifice outlet-artifact", "repeatable pure draw", "repeatable card advantage", "repeatable treasures", "synergy-treasure"]],
+];
+const stem = w => { w = w.toLowerCase().trim(); if (w.endsWith("ies") && w.length > 4) return w.slice(0, -3) + "y"; if (w.endsWith("ves") && w.length > 4) return w.slice(0, -3) + "f";
+  if (w.endsWith("es") && SUB.has(w.slice(0, -2))) return w.slice(0, -2); return w.endsWith("s") && w.length > 3 && !w.endsWith("ss") ? w.slice(0, -1) : w; };
+const short = c => c.name.split(" // ")[0];
+const img = (c, size) => `https://cards.scryfall.io/${size}/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
+const colorsOf = c => new Set(c.tokens.filter(t => t.startsWith("color:")).map(t => t.slice(6)).filter(x => x !== "C"));
+const subs = c => { const t = c.type || ""; return t.includes("\u2014") ? t.split("\u2014")[1] : ""; };
+let cards = [], SUB = new Set(), labels = {}, rank = {}, tidf = new Map(), idf = new Map(), aff = new Map(), colCache = new Map(), ready = false;
+let ignored = new Set(JSON.parse(localStorage.getItem(IGN) || "[]")), results = [], page = 0;
+const lab = t => t.startsWith("otag:") ? (labels[t.slice(5)] || t.slice(5)) : t.slice(8).replace(/_/g, " ");
+const col = c => colCache.get(c.oid) || (colCache.set(c.oid, colorsOf(c)), colCache.get(c.oid));
+
+function prep() {
+  const n = cards.length, sub = new Map(), tag = new Map();
+  for (const c of cards) {
+    for (const t of c.tokens) if (t.startsWith("sub:")) SUB.add(t.slice(4));
+    for (const t of new Set(c.tokens)) if (t.startsWith("otag:") || t.startsWith("concept:")) tag.set(t, (tag.get(t) || 0) + 1);
+  }
+  for (const c of cards) { const s = subs(c); if (s) for (const w of new Set((s.match(/[A-Za-z']+/g) || []).map(stem))) sub.set(w, (sub.get(w) || 0) + 1); }
+  for (const [k, v] of sub) idf.set(k, Math.log(n / v));
+  for (const [t, v] of tag) if (v < n * 0.05) tidf.set(t, Math.log(n / v));
+  // tag links written by hand, plus tags named for the same theme (repeatable blood / synergy-blood)
+  const lab2id = new Map(Object.entries(labels).map(([k, v]) => [v, "otag:" + k]));
+  const link = (a, b) => { if (!aff.has(a)) aff.set(a, new Set()); aff.get(a).add(b); };
+  for (const [srcs, dsts] of HAND) for (const s of srcs) if (lab2id.has(s)) for (const d of dsts) if (lab2id.has(d)) link(lab2id.get(s), lab2id.get(d));
+  const fam = new Map();
+  for (const [k, l] of Object.entries(labels)) {
+    let x = (l || "").toLowerCase();
+    for (const p of ["repeatable ", "synergy-", "gives ", "typal-"]) if (x.startsWith(p)) x = x.slice(p.length);
+    for (const s of [" matters", " outlet"]) if (x.endsWith(s)) x = x.slice(0, -s.length);
+    if (x.length > 3 && x.endsWith("s") && !x.endsWith("ss")) x = x.slice(0, -1);
+    if (!fam.has(x)) fam.set(x, []); fam.get(x).push("otag:" + k);
+  }
+  for (const m of fam.values()) if (m.length >= 2 && m.length <= 8) for (const a of m) for (const b of m) if (a !== b) link(a, b);
+}
+const rxOf = k => new RegExp("\\b" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\w*");
+
+function compute() {
+  const state = (JSON.parse(localStorage.getItem(KEY) || "{}").state) || {};
+  const liked = new Set(Object.keys(state).filter(o => state[o]));
+  const lcards = cards.filter(c => liked.has(c.oid) && !(c.type || "").includes("Land"));
+  const allow = new Set($("cols").value.toUpperCase().replace(/[^WUBRG]/g, "").split("")), mode = $("mode").value, minRank = Number($("minrank").value), showIgn = $("showign").checked;
+  const query = $("srch").value.toLowerCase().trim();
+  const post = new Map();
+  for (const x of lcards) for (const t of new Set(x.tokens)) if (tidf.has(t)) { if (!post.has(t)) post.set(t, []); post.get(t).push(x); }
+  const cfeats = c => { const f = new Set(), tx = (c.text || "").toLowerCase();
+    for (const k of new Set((subs(c).match(/[A-Za-z']+/g) || []).map(stem))) if (SUB.has(k) && !GENERIC.has(k) && !CARD_TYPES.has(k) && rxOf(k).test(tx)) f.add("type:" + k);
+    for (const t of new Set(c.tokens)) if (tidf.has(t)) f.add(t); return f; };
+  const ign = new Map();
+  for (const o of ignored) { const c = byOid.get(o); if (c) for (const f of cfeats(c)) ign.set(f, (ign.get(f) || 0) + 1); }
+  const kwc = new Map(), seen = new Set(), out = [];
+  for (const c of cards) {
+    if (ignored.has(c.oid) !== showIgn) continue;
+    const ty0 = c.type || "", tx0 = (c.text || "").toLowerCase();
+    if (!ty0.includes("Legendary") || seen.has(short(c))) continue;
+    if (!(ty0.includes("Creature") || tx0.includes("can be your commander") || ((ty0.includes("Vehicle") || ty0.includes("Spacecraft")) && c.pt))) continue;
+    if (minRank && (rank[c.oid] ?? 1e9) < minRank) continue;
+    const ident = col(c);
+    if (![...allow].every(x => ident.has(x))) continue;
+    let kws = [...new Set((subs(c).match(/[A-Za-z']+/g) || []).map(stem))].filter(k => SUB.has(k) && !GENERIC.has(k) && !CARD_TYPES.has(k));
+    kws = kws.filter(k => rxOf(k).test(tx0));
+    const ctags = mode !== "types" ? [...new Set(c.tokens)].filter(t => tidf.has(t)) : [];
+    if (mode === "tags") kws = [];
+    if (query) {
+      const linked = new Set(); for (const t of new Set(c.tokens)) if ((t.startsWith("otag:") || t.startsWith("concept:")) && aff.has(t)) for (const b of aff.get(t)) linked.add(b);
+      const own = [...new Set(c.tokens)].filter(t => t.startsWith("otag:") || t.startsWith("concept:"));
+      const hay = (c.name + " " + ty0 + " " + (c.text || "") + " " + own.map(lab).join(" ") + " " + [...linked].map(lab).join(" ")).toLowerCase();
+      if (!query.split(/\s+/).every(w => hay.includes(w))) continue;
+    }
+    if (!kws.length && !ctags.length) continue;
+    seen.add(short(c));
+    const tshare = new Map(), tbest = new Map(), af = new Map();
+    for (const t of ctags) if (aff.has(t)) for (const b of aff.get(t)) for (const x of post.get(b) || []) if (!af.has(x.oid)) af.set(x.oid, b);
+    const den = ctags.reduce((s, t) => s + tidf.get(t), 0) || 1;
+    for (const t of ctags) for (const x of post.get(t) || []) {
+      tshare.set(x.oid, (tshare.get(x.oid) || 0) + tidf.get(t));
+      if (tidf.get(t) > (tbest.get(x.oid)?.[1] || 0)) tbest.set(x.oid, [t, tidf.get(t)]);
+    }
+    for (const k of kws) if (!kwc.has(k)) { const rx = rxOf(k), m = new Map();
+      for (const x of lcards) { if (rx.test(subs(x).toLowerCase())) m.set(x.oid, 1); else if (rx.test((x.text || "").toLowerCase())) m.set(x.oid, 0.5); }
+      kwc.set(k, m); }
+    let score = 0; const hits = [];
+    for (const x of lcards) {
+      if (x.oid === c.oid) continue;
+      const xc = col(x); let ok = true; for (const y of xc) if (!ident.has(y)) { ok = false; break; } if (!ok) continue;
+      let best = [0, ""]; for (const k of kws) { const v = kwc.get(k).get(x.oid) || 0; if (v > best[0]) best = [v, k]; }
+      const tw = Math.min(1, (tshare.get(x.oid) || 0) / den * 2) * 0.5;
+      if (tw >= 0.15 && tw > best[0] * 0.999) best = [tw, "tag: " + lab(tbest.get(x.oid)[0])];
+      if (af.has(x.oid) && 0.5 > best[0] * 0.999) best = [0.5, "tag: " + lab(af.get(x.oid))];
+      if (best[0] > 0) { score += best[0] * (idf.get(best[1]) ?? 2.5); hits.push([best[0], x, best[1]]); }
+    }
+    if (!hits.length) continue;
+    hits.sort((a, b) => b[0] - a[0]);
+    if (ign.size && !showIgn) {
+      const rates = [...cfeats(c)].filter(f => ign.has(f)).map(f => ign.get(f) / (ign.get(f) + 3)).sort((a, b) => b - a).slice(0, 3);
+      if (rates.length) score *= 1 - 0.7 * rates.reduce((a, b) => a + b, 0) / 3;
+    }
+    out.push({ score, c, ident, kws, hits });
+  }
+  out.sort((a, b) => b.score - a.score);
+  const groups = new Map(), res = [];
+  for (const r of out) {
+    const key = JSON.stringify([r.kws, r.score, [...r.ident].sort()]);
+    if (!groups.has(key)) { groups.set(key, [short(r.c)]); res.push({ ...r, key }); } else groups.get(key).push(short(r.c));
+  }
+  for (const r of res) {
+    r.also = groups.get(r.key).slice(1, 9);
+    const agg = new Map();
+    for (const [w, x, k] of r.hits) { const a = agg.get(k) || [0, 0, []]; a[0] += w; a[1]++; a[2].push([w, short(x)]); agg.set(k, a); }
+    r.why = [...agg.entries()].sort((a, b) => b[1][0] - a[1][0]).slice(0, 4).map(([k, a]) => ({ kw: k, count: a[1], examples: a[2].sort((p, q) => q[0] - p[0]).slice(0, 3).map(e => e[1]) }));
+    r.keywords = r.kws.length ? r.kws : [...new Set(r.hits.slice(0, 30).filter(h => h[2].startsWith("tag: ")).map(h => h[2].slice(5)))].sort().slice(0, 4);
+  }
+  return { res, liked: liked.size };
+}
+let byOid = new Map();
+function show() {
+  const slice = results.slice(page * PER, page * PER + PER), more = results.length > (page + 1) * PER;
+  const pg = `<button class="pg" data-d="-1" ${page ? "" : "disabled"} type="button">Previous</button> Page ${page + 1} <button class="pg" data-d="1" ${more ? "" : "disabled"} type="button">Next</button>`;
+  $("pager").innerHTML = pg; $("pager2").innerHTML = pg;
+  const why = r => r.why.map(w => w.kw.startsWith("tag: ") ? `<li>Theme <b>${esc(w.kw.slice(5))}</b>: ${w.count} liked cards, e.g. ${esc(w.examples.join(", "))}</li>` : `<li><b>${esc(w.kw)}</b> cards: ${w.count} liked, e.g. ${esc(w.examples.join(", "))}</li>`).join("");
+  const build = r => { const w = r.why[0]; if (!w) return ""; return w.kw.startsWith("tag: ") ? `Build around <b>${esc(w.kw.slice(5))}</b> and the cards you've already liked for it.` : `Build as a <b>${esc(w.kw)}</b> deck: you already like ${w.count} ${esc(w.kw)} cards.`; };
+  $("list").innerHTML = slice.map(r => `<div style="display:flex;gap:12px;margin:14px 0;align-items:flex-start;flex-wrap:wrap">
+    <img class="pv" data-big="${esc(img(r.c, "normal"))}" src="${esc(img(r.c, "normal"))}" loading="lazy" style="width:150px;border-radius:8px">
+    <div style="flex:1;min-width:240px"><b>${esc(short(r.c))}</b> <span class="muted">${esc([...r.ident].sort((a, b) => "WUBRG".indexOf(a) - "WUBRG".indexOf(b)).join("") || "C")} · ${rank[r.c.oid] ? "EDHREC #" + rank[r.c.oid] + " · " : ""}${esc(r.keywords.join(", "))}</span>
+    <div style="margin:4px 0">${build(r)}</div><ul style="margin:4px 0 4px 18px;padding:0;font-size:.9em">${why(r)}</ul>
+    <span class="muted">${r.hits.length} of your liked cards fit${r.also.length ? " · same fit: " + esc(r.also.join(", ")) : ""}</span><br>
+    <button class="ign" data-oid="${esc(r.c.oid)}" type="button" style="margin:4px 0" title="Hide this commander, and rank similar ones lower">${$("showign").checked ? "Un-ignore" : "Ignore"}</button>
+    <div style="display:flex;gap:4px;flex-wrap:wrap">${r.hits.slice(0, 12).map(h => `<img class="pv" data-big="${esc(img(h[1], "normal"))}" src="${esc(img(h[1], "small"))}" title="${esc(short(h[1]))} (${esc(h[2])})" loading="lazy" style="width:70px;border-radius:4px">`).join("")}</div></div></div>`).join("");
+}
+function go(reset) {
+  if (!ready) return; if (reset !== false) page = 0;
+  $("info").textContent = "Working…";
+  setTimeout(() => { const r = compute(); results = r.res; $("info").textContent = r.liked + " liked cards" + (r.liked ? "" : " - swipe on some cards first"); show(); }, 20);
+}
+$("go").addEventListener("click", () => go());
+$("srch").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+$("showign").addEventListener("change", () => go());
+document.addEventListener("click", e => {
+  const b = e.target.closest(".pg"); if (b) { page = Math.max(0, page + Number(b.dataset.d)); show(); scrollTo(0, 0); return; }
+  const g = e.target.closest(".ign"); if (g) { const o = g.dataset.oid; if ($("showign").checked) ignored.delete(o); else ignored.add(o);
+    localStorage.setItem(IGN, JSON.stringify([...ignored])); results = results.filter(r => r.c.oid !== o); show(); }
+});
+const pop = document.createElement("img");
+pop.style.cssText = "position:fixed;z-index:50;width:300px;border-radius:12px;box-shadow:0 4px 24px #000a;pointer-events:none;display:none";
+document.body.appendChild(pop);
+$("list").addEventListener("mouseover", e => { const i = e.target.closest(".pv"); if (!i) return; pop.src = i.dataset.big; pop.style.display = "block"; });
+$("list").addEventListener("mousemove", e => { if (pop.style.display === "block") { pop.style.left = Math.min(e.clientX + 20, innerWidth - 310) + "px"; pop.style.top = Math.max(8, Math.min(e.clientY - 150, innerHeight - 420)) + "px"; } });
+$("list").addEventListener("mouseout", e => { if (e.target.closest(".pv")) pop.style.display = "none"; });
+$("list").addEventListener("click", e => { const i = e.target.closest(".pv"); if (!i || !matchMedia("(hover:none)").matches) return;
+  pop.src = i.dataset.big; pop.style.cssText += ";display:block;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,90vw);pointer-events:auto"; });
+pop.addEventListener("click", () => { pop.style.display = "none"; });
+$("info").textContent = "Loading the card list (about 30 MB, first visit only)…";
+Promise.all([fetch("deck.json").then(r => r.json()), fetch("commander_data.json").then(r => r.json())]).then(([data, extra]) => {
+  cards = data; labels = extra.labels; rank = extra.rank; for (const c of cards) byOid.set(c.oid, c);
+  prep(); ready = true; go();
+}).catch(() => { $("info").textContent = "Could not load the card list. Check your connection and reload."; });
+</script>
+</body>
+</html>
