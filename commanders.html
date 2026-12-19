@@ -91,12 +91,22 @@ function computeMeaning() {
   const likedAll = cards.filter(c => state[c.oid] && !(c.type || "").includes("Land"));
   likedAll.sort((a, b) => (a.oid < b.oid ? -1 : a.oid > b.oid ? 1 : 0));
   const liked = likedAll.length <= 400 ? likedAll : likedAll.filter((_, i) => i % Math.ceil(likedAll.length / 400) === 0);
-  const kn = Math.max(5, Math.round(0.15 * liked.length));   // nearest liked cards averaged: about 15% of them
   const allow = new Set($("cols").value.toUpperCase().replace(/[^WUBRG]/g, "").split("")), minRank = Number($("minrank").value), showIgn = $("showign").checked;
   const query = $("srch").value.toLowerCase().trim();
   if (liked.length < 5) return { res: [], liked: likedAll.length };
-  const li = liked.map(x => idxOf.get(x.oid) * D), seen = new Set(), out = [], cen = new Float64Array(D);
-  for (const i of li) for (let k = 0; k < D; k++) cen[k] += EMB[i + k];
+  const li = liked.map(x => idxOf.get(x.oid) * D), lcol = liked.map(x => col(x)), seen = new Set(), out = [], cenCache = {};
+  const fits = (j, ident) => [...lcol[j]].every(x => ident.has(x));          // liked card j is inside the commander's colours
+  const centroid = ident => {
+    const key = [...ident].sort().join("");
+    if (!cenCache[key]) { const cen = new Float64Array(D); li.forEach((i, j) => { if (fits(j, ident)) for (let k = 0; k < D; k++) cen[k] += EMB[i + k]; }); cenCache[key] = cen; }
+    return cenCache[key];
+  };
+  // liked-looking cards per colour identity: pool cards whose centroid similarity is in the top 10%
+  const g = centroid(new Set("WUBRG")), sc = [];
+  cards.forEach((c, i) => { if ((c.type || "").includes("Land")) return; let x = 0; for (let k = 0; k < D; k++) x += EMB[i * D + k] * g[k]; sc.push([x, c]); });
+  const cut = sc.map(t => t[0]).sort((a, b) => a - b)[Math.floor(sc.length * 0.9)], supCnt = new Map(); let supTot = 0;
+  for (const [x, c] of sc) if (x >= cut) { const k = [...col(c)].sort().join(""); supCnt.set(k, (supCnt.get(k) || 0) + 1); supTot++; }
+  const sup = ident => { let n = 0; for (const [k, v] of supCnt) if ([...k].every(x => ident.has(x))) n += v; return n / (supTot || 1); };
   const cands = [];
   for (const c of cards) {
     if (ignored.has(c.oid) !== showIgn) continue;
@@ -108,19 +118,21 @@ function computeMeaning() {
     if (![...allow].every(x => ident.has(x))) continue;
     if (query && !query.split(/\s+/).every(w => (c.name + " " + ty0 + " " + tx0).toLowerCase().includes(w))) continue;
     seen.add(short(c));
-    const ci0 = idxOf.get(c.oid) * D; let cs = 0; for (let k = 0; k < D; k++) cs += EMB[ci0 + k] * cen[k];
+    const ci0 = idxOf.get(c.oid) * D; if (li.filter((x, j) => x !== ci0 && fits(j, ident)).length < 5) continue;
+    const cen = centroid(ident); let cs = 0; for (let k = 0; k < D; k++) cs += EMB[ci0 + k] * cen[k] / (Math.max(...cen.map(Math.abs)) || 1);
     cands.push([cs, c, ident]);
   }
   cands.sort((a, b) => b[0] - a[0]);         // cheap centroid pass first, then rescore the best 300 (as the server does)
   for (const [, c, ident] of cands.slice(0, 300)) {
     const ci = idxOf.get(c.oid) * D, sims = [];
     for (let j = 0; j < li.length; j++) {
-      if (li[j] === ci) continue;
+      if (li[j] === ci || !fits(j, ident)) continue;
       let s = 0; for (let k = 0; k < D; k++) s += EMB[ci + k] * EMB[li[j] + k];
       sims.push([s, liked[j]]);
     }
     sims.sort((a, b) => b[0] - a[0]);
-    const top = sims.slice(0, kn), score = top.reduce((a, b) => a + b[0], 0) / (top.length * 16129);   // int8 max 127^2
+    const kn = Math.max(5, Math.round(0.15 * sims.length));   // nearest liked cards averaged: about 15% of those in its colours
+    const top = sims.slice(0, kn), score = top.reduce((a, b) => a + b[0], 0) / (top.length * 16129) + 0.03 * sup(ident);   // int8 max 127^2
     out.push({ score, c, ident, kws: [], hits: top.map(t => [t[0] / 16129, t[1], "meaning"]), also: [],
       why: [{ kw: "meaning", count: top.length, examples: top.slice(0, 3).map(t => short(t[1])) }], keywords: [] });
   }
