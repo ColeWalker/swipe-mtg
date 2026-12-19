@@ -28,7 +28,7 @@
   <p class="muted">Finds legendary creatures (and other legal commanders) that fit the cards you liked: matching creature types the commander's text mentions, and shared themes. It uses your swipes on this device, which stay in this browser.</p>
   <input id="srch" type="text" placeholder="Search name, type, text or theme" style="display:inline-block;width:240px">
   <label>Colours <input id="cols" type="text" placeholder="e.g. UB (must include)" size="10" style="display:inline-block;width:150px"></label>
-  <label>Match on <select id="mode"><option value="both">Types and themes</option><option value="types">Creature types only</option><option value="tags">Card themes only</option></select></label>
+  <label>Match on <select id="mode"><option value="both">Types and themes</option><option value="types">Creature types only</option><option value="tags">Card themes only</option><option value="meaning">Meaning (language model)</option></select></label>
   <label>Popularity <select id="minrank"><option value="0">Any</option><option value="1000">EDHREC rank 1,000+</option><option value="3000">3,000+</option><option value="8000">8,000+</option><option value="15000">15,000+ (obscure)</option></select></label>
   <label><input id="showign" type="checkbox"> Show ignored</label>
   <button id="go" type="button">Find commanders</button>
@@ -84,7 +84,51 @@ function prep() {
 }
 const rxOf = k => new RegExp("\\b" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\w*");
 
+let EMB = null;   // Int8Array, 64 numbers per card in deck.json order (loaded the first time meaning mode is used)
+function computeMeaning() {
+  const D = 64, state = (JSON.parse(localStorage.getItem(KEY) || "{}").state) || {};
+  const idxOf = new Map(cards.map((c, i) => [c.oid, i]));
+  const likedAll = cards.filter(c => state[c.oid] && !(c.type || "").includes("Land"));
+  likedAll.sort((a, b) => (a.oid < b.oid ? -1 : a.oid > b.oid ? 1 : 0));
+  const liked = likedAll.length <= 400 ? likedAll : likedAll.filter((_, i) => i % Math.ceil(likedAll.length / 400) === 0);
+  const kn = Math.max(5, Math.round(0.15 * liked.length));   // nearest liked cards averaged: about 15% of them
+  const allow = new Set($("cols").value.toUpperCase().replace(/[^WUBRG]/g, "").split("")), minRank = Number($("minrank").value), showIgn = $("showign").checked;
+  const query = $("srch").value.toLowerCase().trim();
+  if (liked.length < 5) return { res: [], liked: likedAll.length };
+  const li = liked.map(x => idxOf.get(x.oid) * D), seen = new Set(), out = [], cen = new Float64Array(D);
+  for (const i of li) for (let k = 0; k < D; k++) cen[k] += EMB[i + k];
+  const cands = [];
+  for (const c of cards) {
+    if (ignored.has(c.oid) !== showIgn) continue;
+    const ty0 = c.type || "", tx0 = (c.text || "").toLowerCase();
+    if (!ty0.includes("Legendary") || seen.has(short(c))) continue;
+    if (!(ty0.includes("Creature") || tx0.includes("can be your commander") || ((ty0.includes("Vehicle") || ty0.includes("Spacecraft")) && c.pt))) continue;
+    if (minRank && (rank[c.oid] ?? 1e9) < minRank) continue;
+    const ident = col(c);
+    if (![...allow].every(x => ident.has(x))) continue;
+    if (query && !query.split(/\s+/).every(w => (c.name + " " + ty0 + " " + tx0).toLowerCase().includes(w))) continue;
+    seen.add(short(c));
+    const ci0 = idxOf.get(c.oid) * D; let cs = 0; for (let k = 0; k < D; k++) cs += EMB[ci0 + k] * cen[k];
+    cands.push([cs, c, ident]);
+  }
+  cands.sort((a, b) => b[0] - a[0]);         // cheap centroid pass first, then rescore the best 300 (as the server does)
+  for (const [, c, ident] of cands.slice(0, 300)) {
+    const ci = idxOf.get(c.oid) * D, sims = [];
+    for (let j = 0; j < li.length; j++) {
+      if (li[j] === ci) continue;
+      let s = 0; for (let k = 0; k < D; k++) s += EMB[ci + k] * EMB[li[j] + k];
+      sims.push([s, liked[j]]);
+    }
+    sims.sort((a, b) => b[0] - a[0]);
+    const top = sims.slice(0, kn), score = top.reduce((a, b) => a + b[0], 0) / (top.length * 16129);   // int8 max 127^2
+    out.push({ score, c, ident, kws: [], hits: top.map(t => [t[0] / 16129, t[1], "meaning"]), also: [],
+      why: [{ kw: "meaning", count: top.length, examples: top.slice(0, 3).map(t => short(t[1])) }], keywords: [] });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return { res: out, liked: likedAll.length };
+}
 function compute() {
+  if ($("mode").value === "meaning") return computeMeaning();
   const state = (JSON.parse(localStorage.getItem(KEY) || "{}").state) || {};
   const liked = new Set(Object.keys(state).filter(o => state[o]));
   const lcards = cards.filter(c => liked.has(c.oid) && !(c.type || "").includes("Land"));
@@ -166,8 +210,8 @@ function show() {
   const slice = results.slice(page * PER, page * PER + PER), more = results.length > (page + 1) * PER;
   const pg = `<button class="pg" data-d="-1" ${page ? "" : "disabled"} type="button">Previous</button> Page ${page + 1} <button class="pg" data-d="1" ${more ? "" : "disabled"} type="button">Next</button>`;
   $("pager").innerHTML = pg; $("pager2").innerHTML = pg;
-  const why = r => r.why.map(w => w.kw.startsWith("tag: ") ? `<li>Theme <b>${esc(w.kw.slice(5))}</b>: ${w.count} liked cards, e.g. ${esc(w.examples.join(", "))}</li>` : `<li><b>${esc(w.kw)}</b> cards: ${w.count} liked, e.g. ${esc(w.examples.join(", "))}</li>`).join("");
-  const build = r => { const w = r.why[0]; if (!w) return ""; return w.kw.startsWith("tag: ") ? `Build around <b>${esc(w.kw.slice(5))}</b> and the cards you've already liked for it.` : `Build as a <b>${esc(w.kw)}</b> deck: you already like ${w.count} ${esc(w.kw)} cards.`; };
+  const why = r => r.why.map(w => w.kw === "meaning" ? `<li>Closest liked cards in meaning: ${esc(w.examples.join(", "))}</li>` : w.kw.startsWith("tag: ") ? `<li>Theme <b>${esc(w.kw.slice(5))}</b>: ${w.count} liked cards, e.g. ${esc(w.examples.join(", "))}</li>` : `<li><b>${esc(w.kw)}</b> cards: ${w.count} liked, e.g. ${esc(w.examples.join(", "))}</li>`).join("");
+  const build = r => { const w = r.why[0]; if (!w) return ""; if (w.kw === "meaning") return "Your liked cards read a lot like this commander's rules text."; return w.kw.startsWith("tag: ") ? `Build around <b>${esc(w.kw.slice(5))}</b> and the cards you've already liked for it.` : `Build as a <b>${esc(w.kw)}</b> deck: you already like ${w.count} ${esc(w.kw)} cards.`; };
   $("list").innerHTML = slice.map(r => `<div style="display:flex;gap:12px;margin:14px 0;align-items:flex-start;flex-wrap:wrap">
     <img class="pv" data-big="${esc(img(r.c, "normal"))}" src="${esc(img(r.c, "normal"))}" loading="lazy" style="width:150px;border-radius:8px">
     <div style="flex:1;min-width:240px"><b>${esc(short(r.c))}</b> <span class="muted">${esc([...r.ident].sort((a, b) => "WUBRG".indexOf(a) - "WUBRG".indexOf(b)).join("") || "C")} · ${rank[r.c.oid] ? "EDHREC #" + rank[r.c.oid] + " · " : ""}${esc(r.keywords.join(", "))}</span>
@@ -176,9 +220,13 @@ function show() {
     <button class="ign" data-oid="${esc(r.c.oid)}" type="button" style="margin:4px 0" title="Hide this commander, and rank similar ones lower">${$("showign").checked ? "Un-ignore" : "Ignore"}</button>
     <div style="display:flex;gap:4px;flex-wrap:wrap">${r.hits.slice(0, 12).map(h => `<img class="pv" data-big="${esc(img(h[1], "normal"))}" src="${esc(img(h[1], "small"))}" title="${esc(short(h[1]))} (${esc(h[2])})" loading="lazy" style="width:70px;border-radius:4px">`).join("")}</div></div></div>`).join("");
 }
-function go(reset) {
+async function go(reset) {
   if (!ready) return; if (reset !== false) page = 0;
   $("info").textContent = "Working…";
+  if ($("mode").value === "meaning" && !EMB) {
+    $("info").textContent = "Loading card meanings (2 MB, first time only)…";
+    try { EMB = new Int8Array(await (await fetch("embed64.bin")).arrayBuffer()); } catch (e) { $("info").textContent = "Could not load the card meanings."; return; }
+  }
   setTimeout(() => { const r = compute(); results = r.res; $("info").textContent = r.liked + " liked cards" + (r.liked ? "" : " - swipe on some cards first"); show(); }, 20);
 }
 $("go").addEventListener("click", () => go());
