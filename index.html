@@ -11,8 +11,18 @@
 <link rel="icon" type="image/png" sizes="128x128" href="favicon-128.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Mystical Suitor</title>
+<meta name="description" content="Swipe on Magic: The Gathering cards and get Commander recommendations based on what you like. Free, private, and stored on your device.">
+<link rel="canonical" href="https://mysticalsuitor.party/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mystical Suitor">
+<meta property="og:title" content="Mystical Suitor">
+<meta property="og:description" content="Swipe on Magic: The Gathering cards and get Commander recommendations based on what you like. Free, private, and stored on your device.">
+<meta property="og:url" content="https://mysticalsuitor.party/">
+<meta property="og:image" content="https://mysticalsuitor.party/icon-512.png">
+<meta name="twitter:card" content="summary">
 <style>
   .hint.warn { color:#b45309; }
+  .about a { color:#6d4fc2; } @media (prefers-color-scheme: dark) { .about a { color:#b8a4f0; } }
   @media (prefers-color-scheme: dark) { .hint.warn { color:#fbbf24; } }
   :root { color-scheme: light dark; --fg:#1d1f23; --muted:#6b7280; --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --like:#16a34a; --dislike:#dc2626; }
   @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --bg:#111318; --card:#1b1e25; --line:#2a2e37; } }
@@ -89,6 +99,11 @@
   <div class="stats" id="stats"></div>
   <div class="model" id="model"></div>
   </div>
+  <section class="about" style="max-width:520px;margin-top:24px;color:var(--muted);font-size:13px;line-height:1.5">
+    <h2 style="font-size:15px;margin:0 0 6px;color:var(--fg)">What is Mystical Suitor?</h2>
+    <p style="margin:0 0 8px">Mystical Suitor is a free, Tinder-style way to rate Magic: The Gathering cards. Swipe right on cards you like and left on ones you don't, and it learns your taste. Then open <a href="commanders.html">Recommended Commanders</a> to find Commander (EDH) commanders that fit the cards you liked.</p>
+    <p style="margin:0">Your swipes stay in your browser and never leave your device. There is also <a href="better-scryfall.html">Better Scryfall</a>, a browser extension for Scryfall search.</p>
+  </section>
 </main>
 <script src="model.js"></script>
 <script>
