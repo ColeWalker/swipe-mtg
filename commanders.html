@@ -12,8 +12,10 @@
   @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --bg:#111318; --card:#1b1e25; --line:#2a2e37; } }
   * { box-sizing: border-box; }
   body { margin:0; font:14px/1.4 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
-  nav { display:flex; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+  nav { display:flex; align-items:center; gap:24px; padding:10px max(20px, calc(50% - 550px)); border-bottom:1px solid var(--line); background:var(--card); }
   nav a { color:var(--muted); text-decoration:none; } nav a.on { color:var(--fg); font-weight:600; }
+  nav a.brand { display:flex; align-items:center; gap:8px; margin-right:12px; color:var(--fg); font-weight:700; font-size:16px; }
+  nav a.brand img { width:36px; height:36px; image-rendering:pixelated; }
   main { padding:16px 20px; max-width:1100px; margin:0 auto; }
   input, textarea, select, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
   textarea, input[type=text] { width:100%; max-width:520px; display:block; margin-bottom:6px; }
@@ -26,7 +28,7 @@
   h3 { margin:16px 0 4px; }
 </style>
 <body>
-<nav><a href="index.html">Mystical Suitor</a><a href="index.html#rated">Rated Cards</a><a class="on" href="commanders.html">Recommended Commanders</a></nav>
+<nav><a class="brand" href="index.html"><img src="favicon-128.png" alt="">Mystical Suitor</a><a href="index.html#rated">Rated Cards</a><a class="on" href="commanders.html">Recommended Commanders</a></nav>
 <main>
   <p class="muted">Finds legendary creatures (and other legal commanders) that fit the cards you liked: matching creature types the commander's text mentions, and shared themes. It uses your swipes on this device, which stay in this browser.</p>
   <input id="srch" type="text" placeholder="Search name, type, text or theme" style="display:inline-block;width:240px">
