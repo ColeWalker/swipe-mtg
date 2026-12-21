@@ -241,12 +241,12 @@ function show() {
   const why = r => r.why.map(w => w.kw === "meaning" ? `<li>Closest liked cards in meaning: ${esc(w.examples.join(", "))}</li>` : w.kw.startsWith("tag: ") ? `<li>Theme <b>${esc(w.kw.slice(5))}</b>: ${w.count} liked cards, e.g. ${esc(w.examples.join(", "))}</li>` : `<li><b>${esc(w.kw)}</b> cards: ${w.count} liked, e.g. ${esc(w.examples.join(", "))}</li>`).join("");
   const build = r => { const w = r.why[0]; if (!w) return ""; if (w.kw === "meaning") return "Your liked cards read a lot like this commander's rules text."; return w.kw.startsWith("tag: ") ? `Build around <b>${esc(w.kw.slice(5))}</b> and the cards you've already liked for it.` : `Build as a <b>${esc(w.kw)}</b> deck: you already like ${w.count} ${esc(w.kw)} cards.`; };
   $("list").innerHTML = slice.map(r => `<div style="display:flex;gap:12px;margin:14px 0;align-items:flex-start;flex-wrap:wrap">
-    <img class="pv" data-big="${esc(img(r.c, "normal"))}" src="${esc(img(r.c, "normal"))}" loading="lazy" style="width:150px;border-radius:8px">
+    <img class="pv" data-big="${esc(img(r.c, "normal"))}" src="${esc(img(r.c, "normal"))}" alt="${esc(short(r.c))}" loading="lazy" style="width:150px;border-radius:8px">
     <div style="flex:1;min-width:240px"><b>${esc(short(r.c))}</b> <span class="muted">${esc([...r.ident].sort((a, b) => "WUBRG".indexOf(a) - "WUBRG".indexOf(b)).join("") || "C")} · ${rank[r.c.oid] ? "EDHREC #" + rank[r.c.oid] + " · " : ""}${esc(r.keywords.join(", "))}</span>
     <div style="margin:4px 0">${build(r)}</div><ul style="margin:4px 0 4px 18px;padding:0;font-size:.9em">${why(r)}</ul>
     <span class="muted">${r.hits.length} of your liked cards fit${r.also.length ? " · same fit: " + esc(r.also.join(", ")) : ""}</span><br>
     <button class="ign" data-oid="${esc(r.c.oid)}" type="button" style="margin:4px 0" title="Hide this commander, and rank similar ones lower">${$("showign").checked ? "Un-ignore" : "Ignore"}</button>
-    <div style="display:flex;gap:4px;flex-wrap:wrap">${r.hits.slice(0, 12).map(h => `<img class="pv" data-big="${esc(img(h[1], "normal"))}" src="${esc(img(h[1], "small"))}" title="${esc(short(h[1]))} (${esc(h[2])})" loading="lazy" style="width:70px;border-radius:4px">`).join("")}</div></div></div>`).join("");
+    <div style="display:flex;gap:4px;flex-wrap:wrap">${r.hits.slice(0, 12).map(h => `<img class="pv" data-big="${esc(img(h[1], "normal"))}" src="${esc(img(h[1], "small"))}" alt="${esc(short(h[1]))}" title="${esc(short(h[1]))} (${esc(h[2])})" loading="lazy" style="width:70px;border-radius:4px">`).join("")}</div></div></div>`).join("");
 }
 async function go(reset) {
   if (!ready) return; if (reset !== false) page = 0;
