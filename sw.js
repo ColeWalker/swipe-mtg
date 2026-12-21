@@ -4,7 +4,7 @@
 // Bump CACHE when the app files change so old caches are dropped.
 const CACHE = "swipe-v13";
 const SHELL = ["./", "./index.html", "./model.js", "./commanders.html", "./commander_data.json", "./deck.json", "./deck2.json", "./manifest.webmanifest",
-  "./favicon.svg", "./favicon-32.png", "./icon-192.png", "./icon-512.png"];
+  "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
