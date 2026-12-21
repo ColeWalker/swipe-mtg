@@ -67,8 +67,13 @@ const HAND = [
 const stem = w => { w = w.toLowerCase().trim(); if (w.endsWith("ies") && w.length > 4) return w.slice(0, -3) + "y"; if (w.endsWith("ves") && w.length > 4) return w.slice(0, -3) + "f";
   if (w.endsWith("es") && SUB.has(w.slice(0, -2))) return w.slice(0, -2); return w.endsWith("s") && w.length > 3 && !w.endsWith("ss") ? w.slice(0, -1) : w; };
 const short = c => c.name.split(" // ")[0];
+// Mana symbols in words for screen readers: {1}{R} -> "1 red", {T} -> "tap", {W/U} -> "white or blue".
+const SYM = { W: "white", U: "blue", B: "black", R: "red", G: "green", C: "colorless", S: "snow", X: "X", Y: "Y", Z: "Z", T: "tap", Q: "untap", E: "energy", P: "phyrexian", A: "acorn", CHAOS: "chaos" };
+const symWords = t => String(t || "").replace(/(?:\{[^}]+\})+/g, run => run.slice(1, -1).split("}{").map(sy => {
+  return sy.split("/").map(x => x === "P" ? "2 life" : SYM[x] || x).join(" or ");
+}).join(" "));
 // Full card read-out for screen readers: name, cost, type, rules text and power/toughness.
-const cardAlt = c => [c.name, c.cost && "Mana cost " + c.cost, c.type, c.text && c.text.replace(/\n+/g, ". "), c.pt && "Power/toughness " + c.pt].filter(Boolean).join(". ").replace(/\.{2,}/g, ".");
+const cardAlt = c => [c.name, c.cost && "Mana cost " + symWords(c.cost), c.type, c.text && symWords(c.text).replace(/\n+/g, ". "), c.pt && "Power/toughness " + c.pt].filter(Boolean).join(". ").replace(/\.{2,}/g, ".");
 const img = (c, size) => `https://cards.scryfall.io/${size}/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
 const colorsOf = c => new Set(c.tokens.filter(t => t.startsWith("color:")).map(t => t.slice(6)).filter(x => x !== "C"));
 const subs = c => { const t = c.type || ""; return t.includes("\u2014") ? t.split("\u2014")[1] : ""; };
