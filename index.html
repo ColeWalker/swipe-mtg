@@ -59,12 +59,8 @@
 </style>
 </head>
 <body>
-<nav><a class="on" href="index.html">Mystical Suitor</a><a href="commanders.html">Recommended Commanders</a></nav>
+<nav><a class="on" id="navswipe" href="index.html">Mystical Suitor</a><a id="navrated" href="index.html#rated">Rated Cards</a><a href="commanders.html">Recommended Commanders</a></nav>
 <main>
-  <div class="tabs">
-    <button class="small on" id="tabswipe">Swipe</button>
-    <button class="small" id="tabhist">Rated cards</button>
-  </div>
   <input id="histq" type="search" placeholder="Search rated cards: name, type, text or set" aria-label="Search rated cards" autocomplete="off" hidden>
   <div id="history" hidden></div>
   <div id="swipeview" style="display:contents">
@@ -225,8 +221,8 @@ function showView(name) {
   $("swipeview").style.display = hist ? "none" : "contents";
   $("history").hidden = !hist;
   $("histq").hidden = !hist;
-  $("tabswipe").classList.toggle("on", !hist);
-  $("tabhist").classList.toggle("on", hist);
+  $("navswipe").classList.toggle("on", !hist);
+  $("navrated").classList.toggle("on", hist);
   if (hist) renderHistory();
 }
 function setRating(oid, liked) {
@@ -269,8 +265,8 @@ $("history").addEventListener("click", e => {
   else if (b.dataset.act === "flip") setRating(oid, !state[oid]);
 });
 $("histq").addEventListener("input", renderHistory);
-$("tabswipe").addEventListener("click", () => showView("swipe"));
-$("tabhist").addEventListener("click", () => showView("history"));
+const viewFromHash = () => showView(location.hash === "#rated" ? "history" : "swipe");
+window.addEventListener("hashchange", viewFromHash);
 
 // Backup: export your swipes to a .json file, and import them later (on this or another device).
 const BACKUP_FORMAT = "swipe-static-backup-v1";
@@ -325,7 +321,7 @@ Promise.all(["deck.json", "deck2.json"].map(u => fetch(u).then(r => { if (!r.ok)
     cards = data;
     const f = SwipeModel.buildFeatures(cards);
     feats = f.feats; nFeat = f.nFeat;
-    refit(); showNext();
+    refit(); showNext(); viewFromHash();
   })
   .catch(() => { $("stage").innerHTML = '<div class="stage-msg">Could not load the card list. Check your connection and reload.</div>'; });
 </script>
