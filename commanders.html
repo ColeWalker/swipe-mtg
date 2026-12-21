@@ -39,6 +39,10 @@
   .gc img { width:100%; display:block; } .gc .f { padding:6px 8px; color:var(--muted); }
   .gc button { margin:0 8px 8px; padding:3px 8px; font-size:12px; }
   h3 { margin:16px 0 4px; }
+  .empty { background:var(--card); border:1px solid var(--line); border-left:4px solid #b45309; border-radius:10px; padding:14px 16px; margin:16px 0; max-width:640px; }
+  .empty h3 { margin:0 0 6px; font-size:16px; }
+  .empty p { margin:0 0 8px; } .empty p:last-child { margin-bottom:0; }
+  @media (prefers-color-scheme: dark) { .empty { border-left-color:#fbbf24; } }
 </style>
 <body>
 <nav><a class="brand" href="index.html"><img src="favicon-128.png" alt="">Mystical Suitor</a><a href="index.html#rated">Rated Cards</a><a class="on" href="commanders.html">Recommended Commanders</a><a href="better-scryfall.html">Better Scryfall</a></nav>
@@ -57,7 +61,7 @@
 </main>
 <script src="model.js"></script>
 <script>
-const KEY = "swipe-static-v1", IGN = "commander-ignored", PER = 30;
+const KEY = "swipe-static-v1", IGN = "commander-ignored", PER = 30, MIN_LIKED = 5;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const GENERIC = new Set(["human", "creature", "land", "plains", "island", "swamp", "mountain", "forest"]);
@@ -80,7 +84,7 @@ const img = (c, size) => `https://cards.scryfall.io/${size}/front/${c.id[0]}/${c
 const colorsOf = c => new Set(c.tokens.filter(t => t.startsWith("color:")).map(t => t.slice(6)).filter(x => x !== "C"));
 const subs = c => { const t = c.type || ""; return t.includes("\u2014") ? t.split("\u2014")[1] : ""; };
 let cards = [], SUB = new Set(), labels = {}, rank = {}, tidf = new Map(), idf = new Map(), aff = new Map(), colCache = new Map(), ready = false;
-let ignored = new Set(JSON.parse(localStorage.getItem(IGN) || "[]")), results = [], page = 0;
+let ignored = new Set(JSON.parse(localStorage.getItem(IGN) || "[]")), results = [], page = 0, likedCount = 0;
 const lab = t => t.startsWith("otag:") ? (labels[t.slice(5)] || t.slice(5)) : t.slice(8).replace(/_/g, " ");
 const col = c => colCache.get(c.oid) || (colCache.set(c.oid, colorsOf(c)), colCache.get(c.oid));
 
@@ -257,6 +261,22 @@ function show() {
     <button class="ign" data-oid="${esc(r.c.oid)}" type="button" style="margin:4px 0" title="Hide this commander, and rank similar ones lower">${$("showign").checked ? "Un-ignore" : "Ignore"}</button>
     <div style="display:flex;gap:4px;flex-wrap:wrap">${r.hits.slice(0, 12).map(h => `<img class="pv" data-big="${esc(img(h[1], "normal"))}" src="${esc(img(h[1], "small"))}" alt="${esc(short(h[1]))}" title="${esc(short(h[1]))} (${esc(h[2])})" loading="lazy" style="width:70px;border-radius:4px">`).join("")}</div></div></div>`).join("");
 }
+// Shown instead of an empty list: either too few swipes, or the filters excluded every match.
+function showEmpty(liked) {
+  $("pager").innerHTML = ""; $("pager2").innerHTML = "";
+  if (!liked) {
+    $("list").innerHTML = `<div class="empty" role="status"><h3>You need more swipes to receive commander recommendations</h3>
+      <p>Not enough cards are rated yet to find commanders that fit. Swipe on at least ${MIN_LIKED} cards you like and come back.</p>
+      <p><a href="index.html">Start swiping</a></p></div>`;
+  } else if (liked < MIN_LIKED) {
+    $("list").innerHTML = `<div class="empty" role="status"><h3>You need more swipes to receive commander recommendations</h3>
+      <p>You like ${liked} card${liked === 1 ? "" : "s"} so far. Rate at least ${MIN_LIKED} cards you like so there is something to match commanders against.</p>
+      <p><a href="index.html">Keep swiping</a></p></div>`;
+  } else {
+    $("list").innerHTML = `<div class="empty" role="status"><h3>No commanders matched your filters</h3>
+      <p>You like ${liked} cards, but none of the commanders fit the search, colours, popularity or match settings above (or every match is ignored). Try a wider popularity setting or clearing the colour filter.</p></div>`;
+  }
+}
 async function go(reset) {
   if (!ready) return; if (reset !== false) page = 0;
   $("info").textContent = "Working…";
@@ -264,7 +284,8 @@ async function go(reset) {
     $("info").textContent = "Loading card meanings (2 MB, first time only)…";
     try { EMB = new Int8Array(await (await fetch("embed64.bin")).arrayBuffer()); } catch (e) { $("info").textContent = "Could not load the card meanings."; return; }
   }
-  setTimeout(() => { const r = compute(); results = r.res; $("info").textContent = r.liked + " liked cards" + (r.liked ? "" : " - swipe on some cards first"); show(); }, 20);
+  setTimeout(() => { const r = compute(); results = r.res; likedCount = r.liked; $("info").textContent = r.liked + " liked cards" + (r.liked ? "" : " - swipe on some cards first");
+    if (results.length) show(); else showEmpty(r.liked); }, 20);
 }
 $("go").addEventListener("click", () => go());
 $("srch").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
@@ -272,7 +293,7 @@ $("showign").addEventListener("change", () => go());
 document.addEventListener("click", e => {
   const b = e.target.closest(".pg"); if (b) { page = Math.max(0, page + Number(b.dataset.d)); show(); scrollTo(0, 0); return; }
   const g = e.target.closest(".ign"); if (g) { const o = g.dataset.oid; if ($("showign").checked) ignored.delete(o); else ignored.add(o);
-    localStorage.setItem(IGN, JSON.stringify([...ignored])); results = results.filter(r => r.c.oid !== o); show(); }
+    localStorage.setItem(IGN, JSON.stringify([...ignored])); results = results.filter(r => r.c.oid !== o); if (results.length) show(); else showEmpty(likedCount); }
 });
 const pop = document.createElement("img");
 pop.style.cssText = "position:fixed;z-index:50;width:300px;border-radius:12px;box-shadow:0 4px 24px #000a;pointer-events:none;display:none";
