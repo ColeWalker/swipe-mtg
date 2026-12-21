@@ -1,6 +1,6 @@
 {
-  "name": "Swipe",
-  "short_name": "Swipe",
+  "name": "Mystical Suitor",
+  "short_name": "Suitor",
   "description": "Rate Magic cards offline. Swipes stay on this device.",
   "start_url": "./",
   "scope": "./",

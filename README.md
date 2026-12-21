@@ -1,4 +1,4 @@
-# Swipe
+# Mystical Suitor
 
 A browser-only app for rating Magic cards. Swipes are stored on your device only.
 
