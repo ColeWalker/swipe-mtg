@@ -318,8 +318,8 @@ document.addEventListener("keydown", e => {
 
 load();
 $("stage").innerHTML = '<div class="stage-msg">Loading the card list (about 30 MB, first visit only)…</div>';
-fetch("deck.json")
-  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+Promise.all(["deck.json", "deck2.json"].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })))   // two files: Cloudflare caps one file at 25 MiB
+  .then(([a, b]) => a.concat(b))
   .then(data => {
     $("stage").innerHTML = '<div class="stage-msg">Preparing…</div>';
     cards = data;

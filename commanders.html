@@ -259,7 +259,7 @@ $("list").addEventListener("click", e => { const i = e.target.closest(".pv"); if
   pop.src = i.dataset.big; pop.style.cssText += ";display:block;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,90vw);pointer-events:auto"; });
 pop.addEventListener("click", () => { pop.style.display = "none"; });
 $("info").textContent = "Loading the card list (about 30 MB, first visit only)…";
-Promise.all([fetch("deck.json").then(r => r.json()), fetch("commander_data.json").then(r => r.json())]).then(([data, extra]) => {
+Promise.all([Promise.all(["deck.json", "deck2.json"].map(u => fetch(u).then(r => r.json()))).then(([a, b]) => a.concat(b)), fetch("commander_data.json").then(r => r.json())]).then(([data, extra]) => {
   cards = data; labels = extra.labels; rank = extra.rank; for (const c of cards) byOid.set(c.oid, c);
   prep(); ready = true; go();
 }).catch(() => { $("info").textContent = "Could not load the card list. Check your connection and reload."; });
