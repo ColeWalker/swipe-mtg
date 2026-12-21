@@ -11,6 +11,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Mystical Suitor</title>
 <style>
+  .hint.warn { color:#b45309; }
+  @media (prefers-color-scheme: dark) { .hint.warn { color:#fbbf24; } }
   :root { color-scheme: light dark; --fg:#1d1f23; --muted:#6b7280; --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --like:#16a34a; --dislike:#dc2626; }
   @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --bg:#111318; --card:#1b1e25; --line:#2a2e37; } }
   * { box-sizing: border-box; }
@@ -78,7 +80,8 @@
     <button class="small" id="importfile">Import file</button>
     <input type="file" id="importinput" accept="application/json,.json" hidden>
   </div>
-  <div class="hint">Swipe left to dislike, right to like, or use the buttons and arrow keys. Tap a card for its text. Stored on this device only.</div>
+  <div class="hint">Stored on this device only.</div>
+  <div class="hint warn">You should periodically export your swipes to ensure you don't lose your data.</div>
   <div class="stats" id="stats"></div>
   <div class="model" id="model"></div>
   </div>
