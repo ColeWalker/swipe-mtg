@@ -1,5 +1,5 @@
 // Browser port of server/swipe_server.py's recommender: same vocab rule, same fit loop, same predict.
-// No server needed: swipes live in localStorage, the card pool is deck.json.
+// No server needed: swipes live in localStorage, the card pool is cards.json (tokens stored as ids into vocab.json).
 (function (global) {
   const MIN_TOKEN_CARDS = 20;
   const COLD_START = 10;
@@ -99,5 +99,42 @@
     return Math.round((hits / rows.length) * 1000) / 1000;
   }
 
-  global.SwipeModel = { buildFeatures, fit, predict, pickNext, trainAccuracy };
+  const SHARDS = 12;
+  const tick = () => new Promise(r => setTimeout(r, 0));     // let the page breathe between chunks so it never freezes
+
+  // Load the full card pool: twelve shards (cards-0..11.json) hold each card's tokens as numbers; vocab.json maps them back to strings.
+  // Every step is its own short task, so scrolling and taps stay responsive while this runs.
+  async function loadDeck() {
+    const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); });
+    const [vt, ...texts] = await Promise.all(["vocab.json", ...Array.from({ length: SHARDS }, (_, i) => `cards-${i}.json`)].map(get));
+    const vocab = JSON.parse(vt), cards = [];
+    for (const t of texts) {
+      const part = JSON.parse(t);
+      await tick();
+      for (let i = 0; i < part.length; i += 1500) {
+        for (const c of part.slice(i, i + 1500)) { c.tokens = c.tokens.map(j => vocab[j]); cards.push(c); }
+        await tick();
+      }
+    }
+    return cards;
+  }
+
+  // buildFeatures in short chunks (same result): count tokens, keep the common ones, then index every card.
+  async function buildFeaturesAsync(cards) {
+    const cnt = new Map();
+    for (let i = 0; i < cards.length; i += 1500) {
+      for (const c of cards.slice(i, i + 1500)) for (const t of c.tokens || []) cnt.set(t, (cnt.get(t) || 0) + 1);
+      await tick();
+    }
+    const kept = [...cnt.keys()].filter(t => cnt.get(t) >= MIN_TOKEN_CARDS).sort();
+    const vocab = new Map(kept.map((t, i) => [t, i]));
+    const feats = new Map();
+    for (let i = 0; i < cards.length; i += 1500) {
+      for (const c of cards.slice(i, i + 1500)) feats.set(c.oid, (c.tokens || []).filter(t => vocab.has(t)).map(t => vocab.get(t)));
+      await tick();
+    }
+    return { feats, nFeat: vocab.size, vocab };
+  }
+
+  global.SwipeModel = { buildFeatures, fit, predict, pickNext, trainAccuracy, loadDeck, buildFeaturesAsync };
 })(window);

@@ -36,7 +36,7 @@
   @media (max-width:640px) { nav { flex-wrap:wrap; gap:4px 18px; min-height:0; padding:10px 16px; font-size:15px; } nav a.brand { width:100%; margin-right:0; } nav a { padding:4px 0; } }
   @media (prefers-color-scheme: dark) { nav { border-bottom-color:#322c47; background:#1d1a2b; } nav a { color:#a79fc2; } nav a.on, nav a.brand { color:var(--fg); } }
   main { display:flex; flex-direction:column; align-items:center; padding:20px; gap:14px; }
-  #stage { position:relative; width:min(340px, 92vw); touch-action:none; user-select:none; }
+  #stage { position:relative; width:min(340px, 92vw); min-height:calc(min(340px, 92vw) * 680 / 488 + 34px); touch-action:none; user-select:none; }
   .card { position:relative; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 6px 20px rgba(0,0,0,.12); cursor:grab; }
   .overlay { position:absolute; inset:0; display:none; background:rgba(0,0,0,.82); color:#f3f4f6; padding:14px; overflow:auto; font-size:13px; line-height:1.45; }
   .overlay.on { display:block; }
@@ -183,7 +183,7 @@ function showNext(useQueued = false) {
 function stats() {
   const likes = Object.values(state).filter(Boolean).length;
   const total = Object.keys(state).length;
-  $("stats").textContent = `${likes} liked · ${total - likes} disliked · ${total} of ${cards.length} cards rated (this device)`;
+  $("stats").textContent = starter ? `${likes} liked · ${total - likes} disliked · ${total} cards rated (this device)` : `${likes} liked · ${total - likes} disliked · ${total} of ${cards.length} cards rated (this device)`;
   const acc = model ? SwipeModel.trainAccuracy(model, feats, state) : null;
   $("model").innerHTML = total < 10 ? "Rate a few more cards and I'll start suggesting ones I think you'll like." :
     `Accuracy on your ratings: ${acc == null ? "n/a" : Math.round(acc * 100) + "%"} (this is the in-sample figure, the same measure the server shows).`;
@@ -338,17 +338,38 @@ document.addEventListener("keydown", e => {
 });
 
 load();
-$("stage").innerHTML = '<div class="stage-msg">Loading the card list (about 30 MB, first visit only)…</div>';
-Promise.all(["deck.json", "deck2.json"].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })))   // two files: Cloudflare caps one file at 25 MiB
-  .then(([a, b]) => a.concat(b))
-  .then(data => {
-    $("stage").innerHTML = '<div class="stage-msg">Preparing…</div>';
+// Fast start: a new visitor sees a first card straight away from a small starter file while the full card list
+// (16 MB) downloads in the background. Returning visitors (10+ swipes) wait for the full list, which is cached.
+let starter = false;
+async function startFull() {
+  try {
+    $("model").dataset.loading = "1";
+    const data = await SwipeModel.loadDeck();
     cards = data;
-    const f = SwipeModel.buildFeatures(cards);
+    const f = await SwipeModel.buildFeaturesAsync(cards);
     feats = f.feats; nFeat = f.nFeat;
-    refit(); showNext(); viewFromHash();
-  })
-  .catch(() => { $("stage").innerHTML = '<div class="stage-msg">Could not load the card list. Check your connection and reload.</div>'; });
+    refit();
+    if (starter) { starter = false; stats(); } else showNext();
+    viewFromHash(); syncInit();
+  } catch (e) {
+    if (!starter) $("stage").innerHTML = '<div class="stage-msg">Could not load the card list. Check your connection and reload.</div>';
+  }
+}
+async function init() {
+  if (Object.keys(state).length < 10) {
+    try {
+      cards = await (await fetch("start.json")).json();
+      feats = new Map(); nFeat = 0; starter = true;
+      showNext(); viewFromHash();
+      const im = $("cimg"), go = () => { go.done || (go.done = true, startFull()); };
+      if (im && !im.complete) { im.addEventListener("load", go, { once: true }); im.addEventListener("error", go, { once: true }); setTimeout(go, 4000); } else go();
+      return;
+    } catch (e) { starter = false; }
+  }
+  $("stage").innerHTML = '<div class="stage-msg">Loading the card list (16 MB, first visit only)…</div>';
+  startFull();
+}
+init();
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </body>
