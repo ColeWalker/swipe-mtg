@@ -67,6 +67,8 @@ const HAND = [
 const stem = w => { w = w.toLowerCase().trim(); if (w.endsWith("ies") && w.length > 4) return w.slice(0, -3) + "y"; if (w.endsWith("ves") && w.length > 4) return w.slice(0, -3) + "f";
   if (w.endsWith("es") && SUB.has(w.slice(0, -2))) return w.slice(0, -2); return w.endsWith("s") && w.length > 3 && !w.endsWith("ss") ? w.slice(0, -1) : w; };
 const short = c => c.name.split(" // ")[0];
+// Full card read-out for screen readers: name, cost, type, rules text and power/toughness.
+const cardAlt = c => [c.name, c.cost && "Mana cost " + c.cost, c.type, c.text && c.text.replace(/\n+/g, ". "), c.pt && "Power/toughness " + c.pt].filter(Boolean).join(". ").replace(/\.{2,}/g, ".");
 const img = (c, size) => `https://cards.scryfall.io/${size}/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
 const colorsOf = c => new Set(c.tokens.filter(t => t.startsWith("color:")).map(t => t.slice(6)).filter(x => x !== "C"));
 const subs = c => { const t = c.type || ""; return t.includes("\u2014") ? t.split("\u2014")[1] : ""; };
@@ -241,7 +243,7 @@ function show() {
   const why = r => r.why.map(w => w.kw === "meaning" ? `<li>Closest liked cards in meaning: ${esc(w.examples.join(", "))}</li>` : w.kw.startsWith("tag: ") ? `<li>Theme <b>${esc(w.kw.slice(5))}</b>: ${w.count} liked cards, e.g. ${esc(w.examples.join(", "))}</li>` : `<li><b>${esc(w.kw)}</b> cards: ${w.count} liked, e.g. ${esc(w.examples.join(", "))}</li>`).join("");
   const build = r => { const w = r.why[0]; if (!w) return ""; if (w.kw === "meaning") return "Your liked cards read a lot like this commander's rules text."; return w.kw.startsWith("tag: ") ? `Build around <b>${esc(w.kw.slice(5))}</b> and the cards you've already liked for it.` : `Build as a <b>${esc(w.kw)}</b> deck: you already like ${w.count} ${esc(w.kw)} cards.`; };
   $("list").innerHTML = slice.map(r => `<div style="display:flex;gap:12px;margin:14px 0;align-items:flex-start;flex-wrap:wrap">
-    <img class="pv" data-big="${esc(img(r.c, "normal"))}" src="${esc(img(r.c, "normal"))}" alt="${esc(short(r.c))}" loading="lazy" style="width:150px;border-radius:8px">
+    <img class="pv" data-big="${esc(img(r.c, "normal"))}" src="${esc(img(r.c, "normal"))}" alt="${esc(cardAlt(r.c))}" loading="lazy" style="width:150px;border-radius:8px">
     <div style="flex:1;min-width:240px"><b>${esc(short(r.c))}</b> <span class="muted">${esc([...r.ident].sort((a, b) => "WUBRG".indexOf(a) - "WUBRG".indexOf(b)).join("") || "C")} · ${rank[r.c.oid] ? "EDHREC #" + rank[r.c.oid] + " · " : ""}${esc(r.keywords.join(", "))}</span>
     <div style="margin:4px 0">${build(r)}</div><ul style="margin:4px 0 4px 18px;padding:0;font-size:.9em">${why(r)}</ul>
     <span class="muted">${r.hits.length} of your liked cards fit${r.also.length ? " · same fit: " + esc(r.also.join(", ")) : ""}</span><br>
