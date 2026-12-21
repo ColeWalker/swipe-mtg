@@ -2,9 +2,9 @@
 // App shell and card file: cached on install, served cache-first.
 // Card images (Scryfall CDN): cached the first time they load, so they work offline afterwards.
 // Bump CACHE when the app files change so old caches are dropped.
-const CACHE = "swipe-v12";
+const CACHE = "swipe-v13";
 const SHELL = ["./", "./index.html", "./model.js", "./commanders.html", "./commander_data.json", "./deck.json", "./deck2.json", "./manifest.webmanifest",
-  "./icon-192.png", "./icon-512.png"];
+  "./favicon.svg", "./favicon-32.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
