@@ -45,7 +45,7 @@
   @media (prefers-color-scheme: dark) { .empty { border-left-color:#fbbf24; } }
 </style>
 <body>
-<nav><a class="brand" href="/"><img src="favicon-128.png" alt="">Mystical Suitor</a><a href="/#rated">Rated Cards</a><a class="on" href="/commanders">Recommended Commanders</a><a href="/better-scryfall">Better Scryfall</a></nav>
+<nav><a class="brand" href="./"><img src="favicon-128.png" alt="">Mystical Suitor</a><a href="./#rated">Rated Cards</a><a class="on" href="commanders">Recommended Commanders</a><a href="better-scryfall">Better Scryfall</a></nav>
 <main>
   <p class="muted">Finds legendary creatures (and other legal commanders) that fit the cards you liked: matching creature types the commander's text mentions, and shared themes. It uses your swipes on this device, which stay in this browser.</p>
   <input id="srch" type="text" placeholder="Search name, type, text or theme" style="display:inline-block;width:240px">
@@ -267,11 +267,11 @@ function showEmpty(liked) {
   if (!liked) {
     $("list").innerHTML = `<div class="empty" role="status"><h3>You need more swipes to receive commander recommendations</h3>
       <p>Not enough cards are rated yet to find commanders that fit. Swipe on at least ${MIN_LIKED} cards you like and come back.</p>
-      <p><a href="/">Start swiping</a></p></div>`;
+      <p><a href="./">Start swiping</a></p></div>`;
   } else if (liked < MIN_LIKED) {
     $("list").innerHTML = `<div class="empty" role="status"><h3>You need more swipes to receive commander recommendations</h3>
       <p>You like ${liked} card${liked === 1 ? "" : "s"} so far. Rate at least ${MIN_LIKED} cards you like so there is something to match commanders against.</p>
-      <p><a href="/">Keep swiping</a></p></div>`;
+      <p><a href="./">Keep swiping</a></p></div>`;
   } else {
     $("list").innerHTML = `<div class="empty" role="status"><h3>No commanders matched your filters</h3>
       <p>You like ${liked} cards, but none of the commanders fit the search, colours, popularity or match settings above (or every match is ignored). Try a wider popularity setting or clearing the colour filter.</p></div>`;
