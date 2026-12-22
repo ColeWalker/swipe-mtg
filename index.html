@@ -350,8 +350,9 @@ async function startFull() {
     feats = f.feats; nFeat = f.nFeat;
     refit();
     if (starter) { starter = false; stats(); } else showNext();
-    viewFromHash(); syncInit();
+    viewFromHash();
   } catch (e) {
+    console.error("card list failed", e);
     if (!starter) $("stage").innerHTML = '<div class="stage-msg">Could not load the card list. Check your connection and reload.</div>';
   }
 }
