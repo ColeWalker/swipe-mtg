@@ -20,6 +20,22 @@
 <meta property="og:url" content="https://mysticalsuitor.party/">
 <meta property="og:image" content="https://mysticalsuitor.party/icon-512.png">
 <meta name="twitter:card" content="summary">
+<script>
+// New visitors: pick the first card now and start its image download immediately, before the app code has even loaded.
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem("swipe-static-v1") || "{}").state || {};
+    if (Object.keys(s).length >= 10) return;
+    var F = [{"oid":"9cc69ea5-42a2-4306-ac6d-cff5adb20bcb","id":"2fce5989-a2a0-4825-b90a-a1f78659b6e0","name":"Ashcoat of the Shadow Swarm","set":"j22","rarity":"mythic","cost":"{3}{B}","type":"Legendary Creature \u2014 Rat Warlock","pt":"3/4","text":"Whenever Ashcoat attacks or blocks, other Rats you control get +X/+X until end of turn, where X is the number of Rats you control.\nAt the beginning of your end step, you may mill four cards. If you do, return up to two Rat creature cards from your graveyard to your hand. (To mill a card, put the top card of your library into your graveyard.)","usd":32.73},{"oid":"baf80db7-2ca8-4bfc-b5b6-25ed51878dd7","id":"60e16d94-1166-4050-8554-686e153a7f80","name":"Baral, Chief of Compliance","set":"aer","rarity":"rare","cost":"{1}{U}","type":"Legendary Creature \u2014 Human Wizard","pt":"1/3","text":"Instant and sorcery spells you cast cost {1} less to cast.\nWhenever a spell or ability you control counters a spell, you may draw a card. If you do, discard a card.","usd":3.18},{"oid":"306b6b9b-f488-4ea8-9f5e-9e8e7354df64","id":"55b202ad-3aca-4d50-a235-caf5ddcf99ee","name":"The Master, Mesmerist","set":"who","rarity":"rare","cost":"{2}{U}{B}","type":"Legendary Creature \u2014 Time Lord Rogue","pt":"3/3","text":"{T}: Target creature an opponent controls with power less than or equal to The Master's power gains skulk until end of turn. Goad it. (A creature with skulk can't be blocked by creatures with greater power.)\nWhenever a creature with skulk deals combat damage to one of your opponents, put a +1/+1 counter on The Master and draw a card.","usd":0.41},{"oid":"579225b5-50e2-4891-8871-0bf6dbc07e33","id":"6183342b-7dce-49e1-a1c3-bdadbeeabbd3","name":"Omnath, Locus of the Void","set":"frc","rarity":"rare","cost":"{7}","type":"Legendary Creature \u2014 Elemental","pt":"6/6","text":"Omnath gets +1/+1 for each unspent mana you have.\nIf you would lose unspent mana, that mana becomes colorless instead.\nLandfall \u2014 Whenever a land you control enters, add {C}{C}.","usd":2.36},{"oid":"47795817-73e5-4af6-bd1e-d69b193e8e9e","id":"6ee6cd34-c117-4d7e-97d1-8f8464bfaac8","name":"Akki Lavarunner // Tok-Tok, Volcano Born","set":"chk","rarity":"rare","cost":"{3}{R}","type":"Creature \u2014 Goblin Warrior // Legendary Creature \u2014 Goblin Shaman","pt":"1/1","text":"Akki Lavarunner: Haste\nWhenever this creature deals damage to an opponent, flip it.\n//\nTok-Tok, Volcano Born: Protection from red\nIf a red source would deal damage to a player, it deals that much damage plus 1 to that player instead.","usd":0.53},{"oid":"6202d1cf-5359-4783-846d-7f35460e42b4","id":"25a8c801-df0c-402b-a41c-4703a2abfb66","name":"Momir Vig, Simic Visionary","set":"dis","rarity":"rare","cost":"{3}{G}{U}","type":"Legendary Creature \u2014 Elf Wizard","pt":"2/2","text":"Whenever you cast a green creature spell, you may search your library for a creature card, reveal it, then shuffle and put that card on top.\nWhenever you cast a blue creature spell, reveal the top card of your library. If it's a creature card, put that card into your hand.","usd":2.53},{"oid":"9132d7e6-7190-45e1-9c57-8fe2e5d0f2f2","id":"eab647ce-fe86-450d-b5e8-ebcda631f6a1","name":"Venom, Eddie Brock","set":"spe","rarity":"mythic","cost":"{4}{B}{B}","type":"Legendary Creature \u2014 Symbiote Villain","pt":"6/4","text":"Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another creature dies, put a +1/+1 counter on Venom. If that creature was a Villain, draw a card.","usd":12.64},{"oid":"fd36cc16-d3d9-4c9d-9d28-bbe7e5459d75","id":"deeb989b-aff4-4232-9ae1-c4f73dacf728","name":"Wrexial, the Risen Deep","set":"wwk","rarity":"mythic","cost":"{3}{U}{U}{B}","type":"Legendary Creature \u2014 Kraken","pt":"5/8","text":"Islandwalk, swampwalk (This creature can't be blocked as long as defending player controls an Island or a Swamp.)\nWhenever Wrexial deals combat damage to a player, you may cast target instant or sorcery card from that player's graveyard without paying its mana cost. If that spell would be put into a graveyard, exile it instead.","usd":2.16}];
+    var c = F[Math.floor(Math.random() * F.length)];
+    window.__starters = F; window.__first = c;
+    var l = document.createElement("link");
+    l.rel = "preload"; l.as = "image"; l.setAttribute("fetchpriority", "high");
+    l.href = "https://cards.scryfall.io/normal/front/" + c.id[0] + "/" + c.id[1] + "/" + c.id + ".jpg";
+    document.head.appendChild(l);
+  } catch (e) {}
+})();
+</script>
 <style>
   .hint.warn { color:#b45309; }
   .about a { color:#6d4fc2; } @media (prefers-color-scheme: dark) { .about a { color:#b8a4f0; } }
@@ -133,7 +149,7 @@ function render(c) {
   stage.innerHTML = `
     <div class="badge like">LIKE</div><div class="badge dislike">NOPE</div>
     <div class="card" id="card">
-      <div class="card-img"><div class="spinner" id="spin">Loading card…</div><img id="cimg" src="${esc(img)}" alt="${esc(c.name)}" draggable="false"></div>
+      <div class="card-img"><div class="spinner" id="spin">Loading card…</div><img id="cimg" fetchpriority="high" src="${esc(img)}" alt="${esc(c.name)}" draggable="false"></div>
       <div class="overlay" id="ov"><h2>${esc(c.name)}</h2><div class="sub">${esc(c.cost)} ${esc(c.type)}${c.pt ? " · " + esc(c.pt) : ""}</div><div class="text">${esc(c.text)}</div></div>
       <div class="meta">${esc(c.set.toUpperCase())} · ${esc(c.rarity)}${c.usd != null ? " · $" + c.usd.toFixed(2) : ""}${c.p != null ? " · " + Math.round(c.p * 100) + "% likely" : ""} · ${esc(c.mode)}</div>
     </div>`;
@@ -359,11 +375,17 @@ async function startFull() {
 async function init() {
   if (Object.keys(state).length < 10) {
     try {
-      cards = await (await fetch("start.json")).json();
+      // The first card (and 7 more) come inline in the page, so it shows without waiting for any download.
+      cards = window.__starters ? window.__starters.slice() : await (await fetch("start.json")).json();
       feats = new Map(); nFeat = 0; starter = true;
-      showNext(); viewFromHash();
+      if (window.__first) queued = { card: window.__first, mode: "cold start", p: null };
+      showNext(true); viewFromHash();
+      fetch("start.json").then(r => r.json()).then(list => { if (starter) cards = list; }).catch(() => {});
+      // Wait until the first card has been on screen for a couple of seconds before fetching the full list,
+      // so the download never competes with the card image (and the first swipe usually lands before it matters).
       const im = $("cimg"), go = () => { go.done || (go.done = true, startFull()); };
-      if (im && !im.complete) { im.addEventListener("load", go, { once: true }); im.addEventListener("error", go, { once: true }); setTimeout(go, 4000); } else go();
+      const later = ms => setTimeout(go, ms);
+      if (im && !im.complete) { im.addEventListener("load", () => later(2500), { once: true }); im.addEventListener("error", () => later(1000), { once: true }); later(8000); } else later(2500);
       return;
     } catch (e) { starter = false; }
   }
